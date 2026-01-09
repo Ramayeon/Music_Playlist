@@ -28,182 +28,147 @@ class MusicPlaylist:
                 current = current.next_song
             current.next_song = new_song
         self.length += 1
-        st.success(f"Added: {new_song}")
+        st.success(f"✅ Added: {new_song}")
 
     def display_playlist(self):
-        if self.head is None:
-            return []
-
-        playlist_songs = []
+        songs = []
         current = self.head
-        count = 1
         while current:
-            playlist_songs.append(f"{count}. {current.title} by {current.artist}")
+            songs.append(current)
             current = current.next_song
-            count += 1
-        return playlist_songs
+        return songs
 
     def play_current_song(self):
         if self.current_song:
-            st.info(f"Now playing: {self.current_song}")
+            st.info(f"🎶 Now playing: {self.current_song}")
         else:
-            st.warning("Playlist is empty or no song is selected.")
+            st.warning("Playlist is empty.")
 
     def next_song(self):
         if self.current_song and self.current_song.next_song:
             self.current_song = self.current_song.next_song
-        elif self.current_song:
-            st.warning("End of playlist.")
         else:
-            st.warning("Playlist is empty.")
+            st.warning("End of playlist")
 
     def prev_song(self):
-        if self.head is None or self.current_song is None:
-            st.warning("Playlist is empty.")
-            return
         if self.current_song == self.head:
-            st.warning("Already at first song.")
+            st.warning("Already at first song")
             return
-
-        current = self.head
-        while current.next_song != self.current_song:
-            current = current.next_song
-        self.current_song = current
-
-    def get_length(self):
-        return self.length
+        cur = self.head
+        while cur.next_song != self.current_song:
+            cur = cur.next_song
+        self.current_song = cur
 
     def delete_song(self, title):
-        if self.head is None:
-            st.error("Playlist is empty.")
-            return
-
-        if self.head.title == title:
-            if self.current_song == self.head:
-                self.current_song = self.head.next_song
-            self.head = self.head.next_song
-            self.length -= 1
-            st.success(f"Deleted: {title}")
-            return
-
-        current = self.head
+        cur = self.head
         prev = None
-        while current and current.title != title:
-            prev = current
-            current = current.next_song
+        while cur:
+            if cur.title == title:
+                if prev:
+                    prev.next_song = cur.next_song
+                else:
+                    self.head = cur.next_song
+                if self.current_song == cur:
+                    self.current_song = self.head
+                self.length -= 1
+                st.success(f"🗑️ Deleted: {title}")
+                return
+            prev = cur
+            cur = cur.next_song
+        st.error("Song not found")
 
-        if current:
-            prev.next_song = current.next_song
-            if self.current_song == current:
-                self.current_song = prev
-            self.length -= 1
-            st.success(f"Deleted: {title}")
-        else:
-            st.error(f"Song '{title}' not found.")
-
-# ----------------- Streamlit App -----------------
-st.title("🎶 Music Playlist App")
+# ---------------- App ----------------
+st.set_page_config(page_title="Music Playlist", layout="centered")
+st.title("🎧 Music Playlist Player")
 
 # --- Session State ---
-if 'playlist' not in st.session_state:
+if "playlist" not in st.session_state:
     st.session_state.playlist = MusicPlaylist()
-
-if 'song_files' not in st.session_state:
+if "song_files" not in st.session_state:
     st.session_state.song_files = {}
-
-if 'is_playing' not in st.session_state:
+if "is_playing" not in st.session_state:
     st.session_state.is_playing = False
 
-# ----------------- Sidebar -----------------
-st.sidebar.header("Add New Song")
-new_title = st.sidebar.text_input("Title")
-new_artist = st.sidebar.text_input("Artist")
+playlist = st.session_state.playlist
 
-if st.sidebar.button("Add Song"):
-    if new_title and new_artist:
-        st.session_state.playlist.add_song(new_title, new_artist)
-    else:
-        st.sidebar.warning("Enter title and artist")
+# ---------------- Add Song ----------------
+with st.expander("➕ Add New Song"):
+    title = st.text_input("Song Title")
+    artist = st.text_input("Artist")
+    if st.button("Add Song 🎵"):
+        if title and artist:
+            playlist.add_song(title, artist)
+        else:
+            st.warning("Please fill both fields")
 
-st.sidebar.markdown("--- 🎧")
-st.sidebar.header("Upload Song File")
+# ---------------- Upload Song ----------------
+with st.expander("🎧 Upload Audio File"):
+    up_title = st.text_input("Song Title (must match)")
+    file = st.file_uploader("Upload mp3 / wav", type=["mp3", "wav"])
+    if st.button("Attach File"):
+        if up_title and file:
+            st.session_state.song_files[up_title] = file
+            st.success("Audio file attached")
+        else:
+            st.warning("Missing title or file")
 
-upload_title = st.sidebar.text_input("Song Title (match playlist)")
-uploaded_file = st.sidebar.file_uploader(
-    "Upload audio file",
-    type=["mp3", "wav"]
-)
+# ---------------- Playlist View ----------------
+st.subheader("📜 Playlist")
 
-if st.sidebar.button("Attach File"):
-    if upload_title and uploaded_file:
-        st.session_state.song_files[upload_title] = uploaded_file
-        st.sidebar.success(f"Attached file to '{upload_title}'")
-    else:
-        st.sidebar.warning("Please provide title and file")
+songs = playlist.display_playlist()
 
-st.sidebar.markdown("--- 🗑️")
-st.sidebar.header("Delete Song")
-delete_title = st.sidebar.text_input("Song Title to Delete")
-if st.sidebar.button("Delete"):
-    st.session_state.playlist.delete_song(delete_title)
-
-# ----------------- Playlist Display -----------------
-st.header("Your Playlist")
-playlist_content = st.session_state.playlist.display_playlist()
-
-if playlist_content:
-    for song in playlist_content:
-        st.write(song)
+if songs:
+    for s in songs:
+        if playlist.current_song == s:
+            st.markdown(f"👉 **🎵 {s.title} — {s.artist}**")
+        else:
+            st.markdown(f"- {s.title} — {s.artist}")
 else:
-    st.write("Playlist is empty.")
+    st.info("Playlist is empty")
 
-st.markdown("--- 🎶")
+# ---------------- Controls ----------------
+st.divider()
+st.subheader("🎛️ Player Controls")
 
-# ----------------- Playback Controls -----------------
-st.header("Playback Controls")
+c1, c2, c3, c4 = st.columns(4)
 
-col1, col2, col3 = st.columns(3)
-
-with col1:
-    if st.button("⏪ Previous"):
-        st.session_state.playlist.prev_song()
-        st.session_state.playlist.play_current_song()
+with c1:
+    if st.button("⏪"):
+        playlist.prev_song()
         st.session_state.is_playing = False
 
-with col2:
-    if st.button("▶️ Play"):
-        st.session_state.playlist.play_current_song()
+with c2:
+    if st.button("▶️"):
+        playlist.play_current_song()
         st.session_state.is_playing = True
 
-with col3:
-    if st.button("⏩ Next"):
-        st.session_state.playlist.next_song()
-        st.session_state.playlist.play_current_song()
+with c3:
+    if st.button("⏩"):
+        playlist.next_song()
         st.session_state.is_playing = False
 
-# ----------------- Audio Player -----------------
-st.markdown("--- 🔊")
-st.header("Now Playing")
-
-current = st.session_state.playlist.current_song
-
-col_play, col_stop = st.columns(2)
-
-with col_play:
-    if st.button("▶️ Play Audio"):
-        if current and current.title in st.session_state.song_files:
-            st.session_state.is_playing = True
-        else:
-            st.warning("No audio file attached.")
-
-with col_stop:
-    if st.button("⏹ Stop"):
+with c4:
+    if st.button("⏹️"):
         st.session_state.is_playing = False
 
-if st.session_state.is_playing and current:
-    audio = st.session_state.song_files.get(current.title)
-    if audio:
-        st.audio(audio)
+# ---------------- Audio Player ----------------
+st.divider()
+st.subheader("🔊 Now Playing")
 
-st.markdown("---")
-st.write(f"Total songs: {st.session_state.playlist.get_length()}")
+current = playlist.current_song
+
+if current:
+    st.write(f"🎶 **{current.title}** — {current.artist}")
+
+    if (
+        st.session_state.is_playing
+        and current.title in st.session_state.song_files
+    ):
+        st.audio(st.session_state.song_files[current.title])
+    elif current.title not in st.session_state.song_files:
+        st.warning("No audio file attached")
+else:
+    st.info("No song selected")
+
+st.divider()
+st.caption(f"Total songs: {playlist.length}")
